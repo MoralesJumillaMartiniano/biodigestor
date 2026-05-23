@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>SCADA Biodigestor Portuario Avanzado</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#06090f;--bg2:#0b1018;--bg3:#111827;--panel:#0f1a27;
+  --border:#1e3a4a;--accent:#00c8ff;--green:#2ecc71;
+  --amber:#f0a500;--red:#e83b3b;--text:#c8e0f0;--text2:#6b8ea8;
+  --mono:'Share Tech Mono',monospace;--sans:'Exo 2',sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);overflow-x:hidden;min-height:600px}
+
+.header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:var(--bg2);border-bottom:1px solid var(--border)}
+.logo{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:3px}
+.time-display{font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:1px}
+
+.main{display:grid;grid-template-columns:240px 1fr 200px;gap:0;height:calc(100vh - 42px);min-height:560px}
+
+/* PANELES LATERALES */
+.left-panel, .right-panel{background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:10px}
+.left-panel{border-right:1px solid var(--border)}
+.right-panel{border-left:1px solid var(--border)}
+.panel-title{font-size:9px;font-family:var(--mono);color:var(--text2);letter-spacing:2px;padding:4px 0 2px;border-bottom:1px solid var(--border);margin-bottom:4px}
+
+/* SENSORES */
+.sensor-card{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:10px 12px;position:relative;overflow:hidden}
+.sensor-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+.sensor-card.temp::before{background:#e84040}
+.sensor-card.ph::before{background:#a040e8}
+.sensor-card.nivel::before{background:#40a0e8}
+.sensor-card.gas::before{background:#e8a040}
+.sensor-label{font-size:9px;font-family:var(--mono);color:var(--text2);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px}
+.sensor-value{font-size:26px;font-family:var(--mono);font-weight:400;line-height:1}
+.sensor-unit{font-size:11px;color:var(--text2);margin-top:2px}
+.sensor-bar{height:3px;background:var(--border);border-radius:2px;margin-top:8px;overflow:hidden}
+.sensor-bar-fill{height:100%;border-radius:2px;transition:width .8s ease}
+.sensor-card.temp .sensor-bar-fill{background:#e84040}
+.sensor-card.ph .sensor-bar-fill{background:#a040e8}
+.sensor-card.nivel .sensor-bar-fill{background:#40a0e8}
+.sensor-card.gas .sensor-bar-fill{background:#e8a040}
+
+.alert-badge{font-size:9px;font-family:var(--mono);padding:2px 6px;border-radius:3px;position:absolute;top:8px;right:8px;text-transform:uppercase;letter-spacing:1px;opacity:0.2;}
+.alert-badge.ok{background:rgba(46,204,113,.15);color:var(--green);border:1px solid rgba(46,204,113,.3);opacity:1;}
+.alert-badge.warn{background:rgba(232,59,59,.15);color:var(--red);border:1px solid rgba(232,59,59,.3);animation:blink .6s step-end infinite;opacity:1;}
+@keyframes blink{50%{opacity:0}}
+
+/* CENTRO Y SCADA */
+.center{background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+.scada-area{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:380px}
+.chart-area{height:180px;border-top:1px solid var(--border);padding:10px 16px;background:var(--bg2)}
+.chart-title{font-size:9px;font-family:var(--mono);color:var(--text2);letter-spacing:2px;margin-bottom:6px}
+
+/* PANEL DERECHO */
+.sys-card{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.sys-label{font-size:9px;font-family:var(--mono);color:var(--text2);letter-spacing:2px;text-transform:uppercase}
+.sys-status-dot{width:16px;height:16px;border-radius:50%;background:var(--red);box-shadow:0 0 10px rgba(232,59,59,0.5);transition:all 0.3s}
+.sys-status-dot.connected{background:var(--green);box-shadow:0 0 10px rgba(46,204,113,0.5)}
+.sys-status-text{font-size:11px;font-family:var(--mono);color:var(--red);letter-spacing:1px;font-weight:600}
+.sys-status-text.connected{color:var(--green)}
+.sys-value{font-size:11px;font-family:var(--mono);color:var(--text2)}
+.sys-value.large{font-size:24px;color:var(--accent)}
+
+.alert-log{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px;overflow-y:auto;max-height:220px}
+.log-entry{font-size:10px;font-family:var(--mono);color:var(--accent);padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);line-height:1.4}
+.log-entry.alert{color:var(--red)}
+.log-entry.ok{color:var(--green)}
+
+/* ANIMACIONES SVG */
+@keyframes flow{to{stroke-dashoffset:-20}}
+@keyframes rotateBlade{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.flow-pipe{stroke-dasharray:6 4;animation:flow 1s linear infinite}
+.gear-rotate{animation:rotateBlade 1.5s linear infinite;transform-origin:0 0}
+.mixer-rotate{animation:rotateBlade 3s linear infinite;transform-origin:395px 190px} /* Dinámico por JS */
+.pump-circle{animation:levitate 2s ease-in-out infinite}
+@keyframes levitate{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">BIODIGESTOR PORTUARIO INDUSTRIAL // SISTEMA SCADA TRATAMIENTO PESQUERO</div>
+  <span class="time-display" id="time-display">--:--:--</span>
+</div>
+
+<div class="main">
+
+  <div class="left-panel">
+    <div class="panel-title">◈ VARIABLES DEL PROCESO</div>
+
+    <div class="sensor-card temp">
+      <div class="alert-badge" id="badge-temp">--</div>
+      <div class="sensor-label">DHT11 // T. ABIERTO</div>
+      <div class="sensor-value" id="val-temp">--.-</div>
+      <div class="sensor-unit">°C · Rango: 30–40°C</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-temp" style="width:0%"></div></div>
+    </div>
+
+    <div class="sensor-card ph">
+      <div class="alert-badge" id="badge-ph">--</div>
+      <div class="sensor-label">ELECTRODO // pH ABIERTO</div>
+      <div class="sensor-value" id="val-ph">--.--</div>
+      <div class="sensor-unit">pH · Rango: 6.5–7.5</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-ph" style="width:0%"></div></div>
+    </div>
+
+    <div class="sensor-card nivel">
+      <div class="alert-badge" id="badge-nivel">--</div>
+      <div class="sensor-label">HC-SR04 // NIVEL TANQUE</div>
+      <div class="sensor-value" id="val-nivel">--</div>
+      <div class="sensor-unit">% · Rango: 30–80%</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-nivel" style="width:0%"></div></div>
+    </div>
+
+    <div class="sensor-card gas">
+      <div class="alert-badge" id="badge-gas">--</div>
+      <div class="sensor-label">MQ-2 // METANO PRODUCIDO</div>
+      <div class="sensor-value" id="val-gas">--.-</div>
+      <div class="sensor-unit">% CH₄ · Alerta: >60%</div>
+      <div class="sensor-bar"><div class="sensor-bar-fill" id="bar-gas" style="width:0%"></div></div>
+    </div>
+
+    <div style="margin-top:auto">
+      <div class="panel-title">◈ MEZCLADOR BIODIGESTOR</div>
+      <div style="background:var(--bg3); border:1px solid var(--border); border-radius:4px; padding:8px; text-align:center;">
+        <div style="font-size:9px; font-family:var(--mono); color:var(--text2); letter-spacing:1px">VELOCIDAD INDUCIDA</div>
+        <div style="font-size:20px; font-family:var(--mono); color:var(--accent); margin-top:4px" id="mixer-rpm">0.0 RPM</div>
+      </div>
+      
+      <div class="panel-title" style="margin-top:8px">◈ ACTUADORES GENERALES</div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <div style="flex:1;text-align:center;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px">
+          <div style="font-size:8px;font-family:var(--mono);color:var(--text2);letter-spacing:1px">LED OK</div>
+          <div style="width:10px;height:10px;border-radius:50%;background:var(--border);margin:6px auto 0" id="led-ok"></div>
+        </div>
+        <div style="flex:1;text-align:center;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px">
+          <div style="font-size:8px;font-family:var(--mono);color:var(--text2);letter-spacing:1px">ALERTA</div>
+          <div style="width:10px;height:10px;border-radius:50%;background:var(--border);margin:6px auto 0" id="led-alert"></div>
+        </div>
+        <div style="flex:1;text-align:center;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:4px">
+          <div style="font-size:8px;font-family:var(--mono);color:var(--text2);letter-spacing:1px">SIRENA</div>
+          <div style="font-size:14px;text-align:center;margin-top:4px" id="buzzer-icon">🔕</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="center">
+    <div class="scada-area">
+      <svg id="scada-svg" viewBox="0 0 1050 380" xmlns="http://www.w3.org/2000/svg" style="width:100%; height:100%;">
+        <defs>
+          <linearGradient id="tankGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1a4a6a" stop-opacity="0.9"/><stop offset="100%" stop-color="#0d2a40" stop-opacity="1"/></linearGradient>
+          <linearGradient id="bioGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1b4d3e" stop-opacity="0.85"/><stop offset="100%" stop-color="#091f1a" stop-opacity="1"/></linearGradient>
+          <linearGradient id="tankWall" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1e3a4a" stop-opacity="0.5"/><stop offset="50%" stop-color="#2a5070" stop-opacity="0.2"/><stop offset="100%" stop-color="#1e3a4a" stroke-opacity="0.5"/></linearGradient>
+          <linearGradient id="pumpGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e3a4a"/><stop offset="100%" stop-color="#0f1a27"/></linearGradient>
+          <linearGradient id="shipGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2a5070"/><stop offset="100%" stop-color="#111827"/></linearGradient>
+          
+          <clipPath id="tankOpenClip"><rect x="230" y="140" width="90" height="130"/></clipPath>
+          <clipPath id="bioClip"><rect x="350" y="120" width="90" height="150"/></clipPath>
+          <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#40a0e8" stroke-width="1.5"/></marker>
+          <marker id="arrowGas" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#e8a040" stroke-width="1.5"/></marker>
+        </defs>
+        
+        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0L0 0 0 20" fill="none" stroke="#1e3a4a" stroke-width="0.3" opacity="0.4"/></pattern>
+        <rect width="1050" height="380" fill="url(#grid)" opacity="0.3"/>
+
+        <g transform="translate(10, 150)">
+          <path d="M 0,25 L 8,35 L 55,35 L 65,15 L 3,15 Z" fill="url(#shipGrad)" stroke="#00c8ff" stroke-width="1.2"/>
+          <rect x="10" y="2" width="15" height="13" fill="#0b1018" stroke="#00c8ff" stroke-width="1"/>
+          <text x="32" y="47" text-anchor="middle" fill="#6b8ea8" font-size="7" font-family="Share Tech Mono">BARCO CARGA</text>
+        </g>
+
+        <line class="flow-pipe" x1="75" y1="175" x2="105" y2="175" stroke="#2ecc71" stroke-width="1.5" fill="none"/>
+
+        <g transform="translate(105, 130)">
+          <rect x="0" y="10" width="65" height="45" fill="#0f1a27" stroke="#00c8ff" stroke-width="1.5" rx="3"/>
+          <polygon points="10,10 20,-5 45,-5 55,10" fill="#111827" stroke="#00c8ff" stroke-width="1"/>
+          <line x1="32" y1="-5" x2="32" y2="-12" stroke="#e83b3b" stroke-width="2"/> <text x="32.5" y="36" text-anchor="middle" fill="#c8e0f0" font-size="8" font-family="Share Tech Mono" font-weight="bold">P. PESQUERA</text>
+        </g>
+
+        <line class="flow-pipe" x1="170" y1="165" x2="195" y2="165" stroke="#2ecc71" stroke-width="1.5" fill="none"/>
+
+        <g transform="translate(195, 145)">
+          <path d="M 0,0 L 30,0 L 24,15 L 6,15 Z" fill="#111827" stroke="#e8a040" stroke-width="1.2"/>
+          <rect x="3" y="15" width="24" height="15" rx="1" fill="#1a2736" stroke="#e8a040" stroke-width="1"/>
+          <g transform="translate(15, 22)">
+            <g class="gear-rotate">
+              <line x1="-6" y1="0" x2="6" y2="0" stroke="#e8a040" stroke-width="1.5"/>
+              <line x1="0" y1="-6" x2="0" y2="6" stroke="#e8a040" stroke-width="1.5"/>
+            </g>
+          </g>
+          <text x="15" y="40" text-anchor="middle" fill="#6b8ea8" font-size="7" font-family="Share Tech Mono">TRITURADORA</text>
+        </g>
+
+        <line class="flow-pipe" x1="225" y1="165" x2="240" y2="165" stroke="#2ecc71" stroke-width="1.5" fill="none"/>
+
+        <g>
+          <text x="275" y="115" text-anchor="middle" fill="#c8e0f0" font-size="8" font-family="Share Tech Mono">T. ABIERTO</text>
+          <path d="M 230,135 L 230,270 L 320,270 L 320,135" fill="none" stroke="#2a6a8a" stroke-width="2"/>
+          
+          <g clip-path="url(#tankOpenClip)">
+            <rect id="liquid-rect" x="230" y="270" width="90" height="0" fill="url(#tankGrad)"/>
+          </g>
+
+          <text id="nivel-label" x="275" y="175" text-anchor="middle" fill="#40a0e8" font-size="12" font-family="Share Tech Mono" font-weight="bold">--%</text>
+          <text id="temp-label-svg" x="275" y="195" text-anchor="middle" fill="#e84040" font-size="10" font-family="Share Tech Mono">--°C</text>
+          <text id="ph-label-svg" x="275" y="215" text-anchor="middle" fill="#a040e8" font-size="10" font-family="Share Tech Mono">pH --</text>
+        </g>
+
+        <path d="M 320,240 L 350,240" stroke="#2ecc71" stroke-width="1.5" fill="none" class="flow-pipe"/>
+        <g class="pump-circle"><circle cx="335" cy="240" r="7" fill="url(#pumpGrad)" stroke="#2ecc71" stroke-width="1"/><text x="335" y="242" text-anchor="middle" fill="#2ecc71" font-size="6" font-family="Share Tech Mono">P1</text></g>
+
+        <g>
+          <text x="395" y="105" text-anchor="middle" fill="#c8e0f0" font-size="8" font-family="Share Tech Mono">BIODIGESTOR</text>
+          <rect x="350" y="120" width="90" height="150" rx="5" fill="none" stroke="#2a6a8a" stroke-width="2"/>
+          
+          <g clip-path="url(#bioClip)">
+            <rect id="liquid-bio" x="350" y="270" width="90" height="0" fill="url(#bioGrad)"/>
+          </g>
+
+          <line x1="395" y1="120" x2="395" y2="190" stroke="#a6b3c0" stroke-width="2"/>
+          <g id="mixer-blade" class="mixer-rotate">
+            <line x1="375" y1="190" x2="415" y2="190" stroke="#a6b3c0" stroke-width="3"/>
+            <line x1="375" y1="185" x2="375" y2="195" stroke="#a6b3c0" stroke-width="1.5"/>
+            <line x1="415" y1="185" x2="415" y2="195" stroke="#a6b3c0" stroke-width="1.5"/>
+          </g>
+          <text id="svg-rpm-text" x="395" y="260" text-anchor="middle" fill="#2ecc71" font-size="8" font-family="Share Tech Mono">0 RPM</text>
+        </g>
+
+        <path d="M 395,120 L 395,75 L 495,75 L 495,130" fill="none" stroke="#e8a040" stroke-width="1.5" class="flow-pipe"/>
+
+        <g transform="translate(460, 130)">
+          <rect x="0" y="0" width="70" height="90" rx="4" fill="#0f1a27" stroke="#f0a500" stroke-width="1.5"/>
+          <line x1="15" y1="15" x2="55" y2="15" stroke="#1e3a4a" stroke-width="1"/>
+          <line x1="15" y1="35" x2="55" y2="35" stroke="#1e3a4a" stroke-width="1"/>
+          <line x1="15" y1="55" x2="55" y2="55" stroke="#1e3a4a" stroke-width="1"/>
+          <text x="35" y="40" text-anchor="middle" fill="#f0a500" font-size="8" font-family="Share Tech Mono" font-weight="bold">FILTRO</text>
+          <text x="35" y="52" text-anchor="middle" fill="#f0a500" font-size="7" font-family="Share Tech Mono">H₂S // CO₂</text>
+        </g>
+
+        <path d="M 530,175 L 570,175" fill="none" stroke="#e8a040" stroke-width="1.5" class="flow-pipe"/>
+
+        <g transform="translate(570, 130)">
+          <rect x="0" y="0" width="80" height="90" rx="4" fill="#0f1a27" stroke="#40a0e8" stroke-width="1.5"/>
+          <path d="M 10,20 Q 25,10 40,20 T 70,20 T 40,50 T 10,50" fill="none" stroke="#40a0e8" stroke-width="1.2" opacity="0.7"/>
+          <text x="40" y="42" text-anchor="middle" fill="#40a0e8" font-size="8" font-family="Share Tech Mono" font-weight="bold">SISTEMA</text>
+          <text x="40" y="54" text-anchor="middle" fill="#40a0e8" font-size="7" font-family="Share Tech Mono">ENFRIAMIENTO</text>
+          <text x="40" y="78" text-anchor="middle" fill="#6b8ea8" font-size="7" font-family="Share Tech Mono">H₂O CONDENSADA</text>
+        </g>
+
+        <path d="M 650,175 L 690,175" fill="none" stroke="#e8a040" stroke-width="1.5" class="flow-pipe"/>
+
+        <g transform="translate(690, 110)">
+          <text x="45" y="-12" text-anchor="middle" fill="#e8a040" font-size="8" font-family="Share Tech Mono">ALMACÉN CH₄</text>
+          <rect x="0" y="0" width="90" height="120" rx="4" fill="#0b1018" stroke="#e8a040" stroke-width="1.5"/>
+          <rect id="gas-store-rect" x="2" y="120" width="86" height="0" fill="#f0a500" fill-opacity="0.3"/>
+          <text id="gas-ambient-svg" x="45" y="55" text-anchor="middle" fill="#e8a040" font-size="14" font-family="Share Tech Mono" font-weight="bold">--.-%</text>
+          <text x="45" y="70" text-anchor="middle" fill="#6b8ea8" font-size="7" font-family="Share Tech Mono">METANO LISTO</text>
+        </g>
+
+        <path d="M 780,170 L 830,170" fill="none" stroke="#e8a040" stroke-width="1.5" class="flow-pipe" marker-end="url(#arrowGas)"/>
+
+        <g transform="translate(830, 125)">
+          <rect x="0" y="5" width="95" height="100" rx="4" fill="#221212" stroke="#e83b3b" stroke-width="1.5"/>
+          <polygon points="20,5 30,-15 45,-15 55,5" fill="#331111" stroke="#e83b3b" stroke-width="1"/>
+          <circle cx="30" cy="45" r="8" fill="#e83b3b" opacity="0.3"/>
+          <circle cx="65" cy="45" r="8" fill="#e83b3b" opacity="0.3"/>
+          <text x="47.5" y="75" text-anchor="middle" fill="#e83b3b" font-size="9" font-family="Share Tech Mono" font-weight="bold">MOTOR GENERADOR</text>
+          <text x="47.5" y="88" text-anchor="middle" fill="#c8e0f0" font-size="8" font-family="Share Tech Mono">M.C.I. ACTIVO</text>
+        </g>
+
+        <g id="alert-overlay" opacity="0" style="transition:opacity .3s">
+          <rect x="230" y="135" width="210" height="150" rx="4" fill="#e83b3b" opacity="0.1"/>
+          <text x="335" y="155" text-anchor="middle" fill="#e83b3b" font-size="10" font-family="Share Tech Mono" font-weight="bold">⚠ TRANSGRESIÓN CRÍTICA</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="chart-area">
+      <div class="chart-title" style="display:flex;justify-content:space-between">
+        <span>◈ HISTÓRICO EN TIEMPO REAL — ÚLTIMAS 30 LECTURAS</span>
+        <span style="display:flex;gap:16px">
+          <span style="color:#e84040">▬ Temp</span><span style="color:#a040e8">▬ pH×10</span>
+          <span style="color:#e8a040">▬ Metano</span><span style="color:#40a0e8">▬ Nivel</span>
+        </span>
+      </div>
+      <canvas id="chart" style="height:140px"></canvas>
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div class="panel-title">◈ COMUNICACIÓN SERIAL</div>
+
+    <div class="sys-card">
+      <div class="sys-label">PUENTE COM</div>
+      <div class="sys-status-dot" id="ard-dot"></div>
+      <div class="sys-status-text" id="ard-status">DESCONECTADO</div>
+    </div>
+
+    <div class="sys-card">
+      <div class="sys-label">ÚLTIMO REGISTRO</div>
+      <div class="sys-value" id="last-read">Sin datos aún</div>
+    </div>
+
+    <div class="sys-card">
+      <div class="sys-label">TRAMAS PROCESADAS</div>
+      <div class="sys-value large" id="read-count">0</div>
+    </div>
+
+    <div class="panel-title" style="margin-top:8px">◈ LOG DE EVENTOS DE PLANTA</div>
+    <div class="alert-log" id="alert-log">
+      <div class="log-entry">-- Esperando Conexión Remota --</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+// Geometría y escalado dinámico de fluidos/gases
+const T_BOTTOM = 270, T_H = 130;
+const BIO_BOTTOM = 270, BIO_H = 150;
+const GAS_BOTTOM = 120, GAS_H = 120;
+
+let history = { temp:[], ph:[], nivel:[], gas:[], labels:[] };
+let readingsCount = 0;
+const MAX_HIST = 30;
+
+const ctx = document.getElementById('chart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: { labels: [], datasets: [
+    {label:'Temp', data:[], borderColor:'#e84040', borderWidth:1.5, tension:0.4, pointRadius:0},
+    {label:'pH×10', data:[], borderColor:'#a040e8', borderWidth:1.5, tension:0.4, pointRadius:0},
+    {label:'Metano%', data:[], borderColor:'#e8a040', borderWidth:1.5, tension:0.4, pointRadius:0},
+    {label:'Nivel%', data:[], borderColor:'#40a0e8', borderWidth:1.5, tension:0.4, pointRadius:0} // <-- Acá corregido
+  ]},
+  options: { responsive:true, maintainAspectRatio:false, animation:{duration:0}, plugins:{legend:{display:false}}, scales:{x:{display:false},y:{grid:{color:'rgba(30,58,74,.3)'},ticks:{color:'#6b8ea8',font:{family:'Share Tech Mono',size:9}}}} }
+});
+
+function clamp(v, mn, mx){ return Math.max(mn, Math.min(mx, v)); }
+
+function addLog(msg, type){
+  const log = document.getElementById('alert-log');
+  const t = new Date().toTimeString().slice(0,8);
+  const el = document.createElement('div');
+  el.className = 'log-entry '+(type||'');
+  el.textContent = t+' — '+msg;
+  log.insertBefore(el, log.firstChild);
+  if(log.children.length > 50) log.removeChild(log.lastChild);
+}
+
+setInterval(() => {
+  document.getElementById('time-display').textContent = new Date().toTimeString().slice(0,8);
+}, 1000);
+
+function updateUI(d) {
+  // 1. Textos e indicadores del Panel Izquierdo
+  document.getElementById('val-temp').textContent  = d.temp.toFixed(1);
+  document.getElementById('val-ph').textContent    = d.ph.toFixed(2);
+  document.getElementById('val-nivel').textContent = Math.round(d.nivel);
+  document.getElementById('val-gas').textContent   = d.gas.toFixed(1);
+
+  document.getElementById('bar-temp').style.width  = clamp(((d.temp-30)/10)*100, 0, 100)+'%'; // Rango Arduino 30-40
+  document.getElementById('bar-ph').style.width    = clamp(((d.ph-0)/14)*100, 0, 100)+'%';
+  document.getElementById('bar-nivel').style.width = clamp(d.nivel, 0, 100)+'%';
+  document.getElementById('bar-gas').style.width   = clamp(d.gas, 0, 100)+'%';
+
+  // 2. Dinámica del Tanque Abierto (Mide Nivel, Temp y pH)
+  const nClamped = clamp(d.nivel, 0, 100);
+  const f1H = (nClamped / 100) * T_H;
+  const f1Y = T_BOTTOM - f1H;
+  document.getElementById('liquid-rect').setAttribute('y', f1Y);
+  document.getElementById('liquid-rect').setAttribute('height', f1H);
+  
+  // Asignación de valores numéricos directos en etiquetas SVG
+  document.getElementById('nivel-label').textContent   = Math.round(d.nivel)+'%';
+  document.getElementById('ph-label-svg').textContent  = 'pH '+d.ph.toFixed(2);
+  document.getElementById('temp-label-svg').textContent = d.temp.toFixed(1)+'°C';
+
+  // 3. Fluidos en el Biodigestor Secundario (Acoplado al flujo)
+  const fBioH = (clamp(d.nivel * 0.95, 0, 100) / 100) * BIO_H;
+  const fBioY = BIO_BOTTOM - fBioH;
+  document.getElementById('liquid-bio').setAttribute('y', fBioY);
+  document.getElementById('liquid-bio').setAttribute('height', fBioH);
+
+  // 4. Lógica de Velocidad del Mezclador (0 a 20 RPM según el nivel del digestor)
+  // Mapeamos proporcionalmente: a mayor volumen/nivel, se incrementa el esfuerzo de torque a 20 RPM
+  const currentRPM = (nClamped / 100) * 20;
+  document.getElementById('mixer-rpm').textContent = currentRPM.toFixed(1) + ' RPM';
+  document.getElementById('svg-rpm-text').textContent = currentRPM.toFixed(1) + ' RPM';
+  
+  // Modificación dinámica de la velocidad de animación CSS mediante la velocidad de rotación SVG
+  const bladeEl = document.getElementById('mixer-blade');
+  if (currentRPM > 0) {
+    const duration = 60 / currentRPM; // Segundos por revolución
+    bladeEl.style.animationDuration = duration + 's';
+    bladeEl.style.animationPlayState = 'running';
+  } else {
+    bladeEl.style.animationPlayState = 'paused';
+  }
+
+  // 5. Dinámica de Volumen de Gas en el Almacén de Metano
+  const gClamped = clamp(d.gas, 0, 100);
+  const fgH = (gClamped / 100) * GAS_H;
+  const fgY = GAS_BOTTOM - fgH; // Sube de abajo hacia arriba en base al clip
+  document.getElementById('gas-store-rect').setAttribute('y', fgY);
+  document.getElementById('gas-store-rect').setAttribute('height', fgH);
+  document.getElementById('gas-ambient-svg').textContent = d.gas.toFixed(1)+'%';
+
+  // 6. Evaluación de Alarmas
+  const ok = {
+    temp:  d.temp  >= 30   && d.temp  <= 40,
+    ph:    d.ph    >= 6.5  && d.ph    <= 7.5,
+    nivel: d.nivel >= 30   && d.nivel <= 80,
+    gas:   d.gas   >= 0    && d.gas   <= 60
+  };
+  
+  Object.keys(ok).forEach(k => {
+    const b = document.getElementById('badge-'+k);
+    if(b) {
+      b.textContent  = ok[k] ? 'OK' : '⚠';
+      b.className    = 'alert-badge '+(ok[k] ? 'ok' : 'warn');
+    }
+  });
+
+  document.getElementById('led-ok').style.background   = d.alerta ? '#1e3a4a' : '#2ecc71';
+  document.getElementById('led-ok').style.boxShadow    = d.alerta ? 'none' : '0 0 8px #2ecc71';
+  document.getElementById('led-alert').style.background= d.alerta ? '#e83b3b' : '#1e3a4a';
+  document.getElementById('led-alert').style.boxShadow = d.alerta ? '0 0 8px #e83b3b' : 'none';
+  document.getElementById('buzzer-icon').textContent   = d.alerta ? '🔔' : '🔕';
+  document.getElementById('alert-overlay').style.opacity = d.alerta ? '1' : '0';
+
+  // 7. Gráfico Histórico Lineal
+  const t = new Date().toTimeString().slice(0,8);
+  history.labels.push(t);
+  history.temp.push(+d.temp.toFixed(1));
+  history.ph.push(+(d.ph*10).toFixed(1));
+  history.nivel.push(+d.nivel.toFixed(1));
+  history.gas.push(+d.gas.toFixed(1));
+  if(history.labels.length > MAX_HIST){
+    ['labels','temp','ph','nivel','gas'].forEach(k => history[k].shift());
+  }
+  chart.data.labels = history.labels;
+  chart.data.datasets[0].data = history.temp;
+  chart.data.datasets[1].data = history.ph;
+  chart.data.datasets[2].data = history.gas;
+  chart.data.datasets[3].data = history.nivel;
+  chart.update();
+}
+
+// ── CONEXIÓN SOCKET.IO ──
+const socket = io('http://localhost:3000');
+
+socket.on('connect', () => {
+  document.getElementById('ard-dot').className = 'sys-status-dot connected';
+  document.getElementById('ard-status').className = 'sys-status-text connected';
+  document.getElementById('ard-status').textContent = 'CONECTADO';
+  addLog('Conexión establecida con el backend Python', 'ok');
+});
+
+socket.on('disconnect', () => {
+  document.getElementById('ard-dot').className = 'sys-status-dot';
+  document.getElementById('ard-status').className = 'sys-status-text';
+  document.getElementById('ard-status').textContent = 'DESCONECTADO';
+  addLog('Servidor fuera de línea', 'alert');
+});
+
+socket.on('sensores', (datos) => {
+  readingsCount++;
+  document.getElementById('read-count').textContent = readingsCount;
+  document.getElementById('last-read').textContent = new Date().toTimeString().slice(0,8);
+  
+  updateUI(datos);
+
+  if(datos.alerta) {
+     addLog('Transgresión crítica de parámetros en la línea de producción', 'alert');
+  }
+});
+</script>
+</body>
+</html>
